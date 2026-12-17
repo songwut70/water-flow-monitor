@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบติดตามและวัดปริมาณน้ำอัจฉริยะ (Smart Water Flow Monitor)</title>
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Prompt -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chart.js via CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Prompt', 'sans-serif'],
+                    },
+                    colors: {
+                        ocean: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            700: '#0369a1',
+                        },
+                        tealwater: {
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Prompt', sans-serif;
+            background-color: #f4f9fc;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 0.8; }
+            100% { transform: scale(2); opacity: 0; }
+        }
+        .status-ping {
+            animation: pulse-ring 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Custom Confirm Modal (แทนการใช้ window.confirm) -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 transform transition-all">
+            <div class="flex items-center gap-3 text-rose-600 mb-3">
+                <div class="w-10 h-10 rounded-full bg-rose-100 flex items-center justify-center flex-shrink-0">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                </div>
+                <h3 class="text-lg font-semibold text-slate-900" id="confirm-title">ยืนยันการทำรายการ</h3>
+            </div>
+            <p class="text-sm text-slate-600 mb-6" id="confirm-message">คุณแน่ใจหรือไม่ว่าต้องการดำเนินการนี้?</p>
+            <div class="flex justify-end gap-3">
+                <button id="confirm-cancel-btn" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition">ยกเลิก</button>
+                <button id="confirm-ok-btn" class="px-4 py-2 rounded-xl text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 transition shadow-sm">ยืนยัน</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header / Navbar -->
+    <header class="bg-white/90 backdrop-blur-md border-b border-sky-100 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-teal-500 flex items-center justify-center text-white shadow-md shadow-sky-200">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" class="hidden"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold text-slate-800 leading-tight">Smart Water Flow Monitor</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">ระบบวัดปริมาณน้ำอัจฉริยะแบบเรียลไทม์ (Firebase RTDB)</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- ปุ่มโหมดจำลองข้อมูล -->
+                <button id="toggle-sim-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 transition cursor-pointer">
+                    <span class="w-2 h-2 rounded-full bg-sky-500" id="sim-dot"></span>
+                    <span id="sim-text">จำลองข้อมูล: ปิด</span>
+                </button>
+
+                <!-- สถานะการเชื่อมต่อ Firebase -->
+                <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-medium" id="connection-badge">
+                    <span class="relative flex h-2.5 w-2.5">
+                        <span id="conn-ping" class="hidden absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 status-ping"></span>
+                        <span id="conn-dot" class="relative inline-flex rounded-full h-2.5 w-2.5 bg-slate-400"></span>
+                    </span>
+                    <span id="conn-text" class="text-slate-600">กำลังเชื่อมต่อ...</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-grow w-full space-y-6">
+
+        <!-- Alert Banner (แสดงเมื่อค่าเกินเกณฑ์) -->
+        <div id="alert-banner" class="hidden rounded-2xl bg-rose-50 border border-rose-200 p-4 flex items-start sm:items-center justify-between gap-4 shadow-sm">
+            <div class="flex items-start sm:items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center flex-shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </div>
+                <div>
+                    <h4 class="text-sm font-semibold text-rose-800" id="alert-banner-title">แจ้งเตือนปริมาณน้ำ!</h4>
+                    <p class="text-xs text-rose-600 mt-0.5" id="alert-banner-msg">อัตราการไหลหรือปริมาณน้ำสะสมเกินเกณฑ์ที่ตั้งไว้</p>
+                </div>
+            </div>
+            <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 whitespace-nowrap">กำลังตรวจสอบ</span>
+        </div>
+
+        <!-- 1. การ์ดสรุปตัวเลขหลัก + แปลงหน่วยอัตโนมัติ -->
+        <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+            <!-- Card 1: อัตราการไหลปัจจุบัน -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-sky-100/80 hover:shadow-md transition relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-24 h-24 bg-sky-50 rounded-bl-full -mr-6 -mt-6 pointer-events-none"></div>
+                <div class="flex items-center justify-between mb-3 relative">
+                    <span class="text-sm font-medium text-slate-500">อัตราการไหลปัจจุบัน (Flow Rate)</span>
+                    <select id="flow-unit-select" class="text-xs font-medium bg-sky-50 text-sky-700 border border-sky-200 rounded-lg px-2.5 py-1 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer">
+                        <option value="lpm">L/min</option>
+                        <option value="lph">L/hr</option>
+                        <option value="m3h">m³/hr</option>
+                    </select>
+                </div>
+                <div class="flex items-baseline gap-2 relative">
+                    <span id="val-flow-rate" class="text-3xl sm:text-4xl font-bold text-slate-800 tracking-tight">0.00</span>
+                    <span id="unit-flow-label" class="text-sm font-medium text-sky-600">L/min</span>
+                </div>
+                <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                    <span>เกณฑ์แจ้งเตือน: <strong id="display-flow-threshold" class="text-slate-700">20.0 L/min</strong></span>
+                    <span id="flow-status-badge" class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium">ปกติ</span>
+                </div>
+            </div>
+
+            <!-- Card 2: ปริมาณน้ำสะสมรวม -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-teal-100/80 hover:shadow-md transition relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-24 h-24 bg-teal-50 rounded-bl-full -mr-6 -mt-6 pointer-events-none"></div>
+                <div class="flex items-center justify-between mb-3 relative">
+                    <span class="text-sm font-medium text-slate-500">ปริมาณน้ำสะสม (Total Volume)</span>
+                    <select id="vol-unit-select" class="text-xs font-medium bg-teal-50 text-teal-700 border border-teal-200 rounded-lg px-2.5 py-1 focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer">
+                        <option value="L">ลิตร (L)</option>
+                        <option value="m3">ลูกบาศก์เมตร (m³)</option>
+                        <option value="gal">แกลลอน (gal)</option>
+                    </select>
+                </div>
+                <div class="flex items-baseline gap-2 relative">
+                    <span id="val-total-vol" class="text-3xl sm:text-4xl font-bold text-slate-800 tracking-tight">0.00</span>
+                    <span id="unit-vol-label" class="text-sm font-medium text-teal-600">L</span>
+                </div>
+                <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                    <span>อัปเดตล่าสุด: <span id="val-last-updated" class="text-slate-700 font-medium">-</span></span>
+                    <button id="send-test-once-btn" class="text-sky-600 hover:text-sky-700 font-medium hover:underline cursor-pointer">+ ส่งค่าทดสอบ</button>
+                </div>
+            </div>
+
+            <!-- Card 3: ค่าใช้จ่ายประมาณการ & งบประมาณ -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 hover:shadow-md transition md:col-span-2 lg:col-span-1">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-sm font-medium text-slate-500">ค่าใช้จ่ายประมาณการ</span>
+                    <span id="budget-percent-badge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">0% ของงบ</span>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="val-est-cost" class="text-3xl sm:text-4xl font-bold text-slate-800 tracking-tight">0.00</span>
+                    <span class="text-sm font-medium text-slate-500">บาท</span>
+                </div>
+                <!-- Progress Bar -->
+                <div class="mt-3">
+                    <div class="flex justify-between text-xs text-slate-500 mb-1.5">
+                        <span>ใช้น้ำไป <strong id="budget-used-text" class="text-slate-700">0 L</strong></span>
+                        <span>งบรายวัน <strong id="budget-limit-text" class="text-slate-700">500 L</strong></span>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div id="budget-progress-bar" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. กราฟแนวโน้มการใช้น้ำแบบเรียลไทม์ & 3. ตั้งค่าเกณฑ์แจ้งเตือนและงบประมาณ -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Graph Panel (2 cols on lg) -->
+            <div class="lg:col-span-2 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex flex-col">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h2 class="text-base font-semibold text-slate-800">กราฟแนวโน้มการใช้น้ำแบบเรียลไทม์</h2>
+                        <p class="text-xs text-slate-500">อัปเดตอัตโนมัติเมื่อข้อมูลใน Firebase เปลี่ยนแปลง (สูงสุด 30 จุดล่าสุด)</p>
+                    </div>
+                    <div class="inline-flex rounded-xl bg-slate-100 p-1 self-start sm:self-auto">
+                        <button id="chart-mode-flow" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-white text-sky-700 shadow-sm transition cursor-pointer">อัตราการไหล</button>
+                        <button id="chart-mode-vol" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-800 transition cursor-pointer">ปริมาณน้ำสะสม</button>
+                    </div>
+                </div>
+                <div class="relative flex-grow min-h-[260px] w-full">
+                    <canvas id="waterChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Settings Panel (1 col on lg) -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex flex-col">
+                <div class="mb-4">
+                    <h2 class="text-base font-semibold text-slate-800">ตั้งค่าเกณฑ์แจ้งเตือน & งบประมาณ</h2>
+                    <p class="text-xs text-slate-500">บันทึกลง <code class="bg-slate-100 px-1 rounded text-sky-700">water_monitor/settings</code></p>
+                </div>
+                <form id="settings-form" class="space-y-4 flex-grow flex flex-col">
+                    <div>
+                        <label for="input-flow-threshold" class="block text-xs font-medium text-slate-700 mb-1">เกณฑ์อัตราการไหลสูงสุด (L/min)</label>
+                        <input type="number" id="input-flow-threshold" step="0.1" min="0.1" required class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition" placeholder="เช่น 20">
+                        <p class="text-[11px] text-slate-400 mt-1">แจ้งเตือนเมื่อน้ำรั่วหรือเปิดน้ำแรงเกินค่านี้</p>
+                    </div>
+                    <div>
+                        <label for="input-daily-budget" class="block text-xs font-medium text-slate-700 mb-1">งบประมาณน้ำรายวัน (ลิตร)</label>
+                        <input type="number" id="input-daily-budget" step="1" min="1" required class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition" placeholder="เช่น 500">
+                    </div>
+                    <div>
+                        <label for="input-water-rate" class="block text-xs font-medium text-slate-700 mb-1">อัตราค่าน้ำต่อหน่วย (บาท / m³)</label>
+                        <input type="number" id="input-water-rate" step="0.1" min="0" required class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition" placeholder="เช่น 15">
+                        <p class="text-[11px] text-slate-400 mt-1">1 ลูกบาศก์เมตร (m³) = 1,000 ลิตร (L)</p>
+                    </div>
+                    <div class="pt-2 mt-auto">
+                        <button type="submit" id="save-settings-btn" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-teal-500 hover:from-sky-600 hover:to-teal-600 text-white font-medium text-sm shadow-sm hover:shadow transition cursor-pointer">
+                            บันทึกการตั้งค่า
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- 4. บันทึกประวัติย้อนหลัง / Export ข้อมูล -->
+        <section class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-4">
+                <div>
+                    <h2 class="text-base font-semibold text-slate-800">บันทึกประวัติย้อนหลัง (Water Logs)</h2>
+                    <p class="text-xs text-slate-500">ข้อมูลเรียลไทม์จาก <code class="bg-slate-100 px-1 rounded text-sky-700">water_monitor/logs</code></p>
+                </div>
+
+                <!-- Action Buttons & Search -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="relative flex-grow sm:flex-grow-0">
+                        <input type="text" id="log-search-input" placeholder="ค้นหาหมายเหตุ/เวลา..." class="w-full sm:w-48 pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500">
+                        <svg class="w-4 h-4 text-slate-400 absolute left-2.5 top-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    </div>
+                    <button id="save-log-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-sky-600 text-white hover:bg-sky-700 transition shadow-sm cursor-pointer">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
+                        บันทึกค่าปัจจุบัน
+                    </button>
+                    <button id="export-csv-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer">
+                        Export CSV
+                    </button>
+                    <button id="export-json-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition cursor-pointer">
+                        Export JSON
+                    </button>
+                    <button id="clear-logs-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition cursor-pointer">
+                        ล้างประวัติ
+                    </button>
+                </div>
+            </div>
+
+            <!-- Table -->
+            <div class="overflow-x-auto rounded-xl border border-slate-100">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-100">
+                            <th class="py-3 px-4 font-semibold">วัน-เวลา</th>
+                            <th class="py-3 px-4 font-semibold">อัตราการไหล (L/min)</th>
+                            <th class="py-3 px-4 font-semibold">ปริมาณน้ำสะสม (L)</th>
+                            <th class="py-3 px-4 font-semibold">หมายเหตุ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="logs-table-body" class="divide-y divide-slate-100 text-sm text-slate-700">
+                        <tr>
+                            <td colspan="4" class="py-8 text-center text-slate-400 text-xs">กำลังโหลดข้อมูลประวัติ...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="mt-3 flex justify-between items-center text-xs text-slate-500">
+                <span id="logs-count-text">ทั้งหมด 0 รายการ</span>
+                <span>แสดงผลล่าสุดอยู่ด้านบน</span>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-100 py-4 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-center gap-2 text-xs text-slate-400">
+            <span>Smart Water Flow Monitor &copy; 2026</span>
+            <span>ขับเคลื่อนด้วย Firebase Realtime Database v11 & Chart.js</span>
+        </div>
+    </footer>
+
+    <!-- Firebase SDK v11+ via CDN (ES Modules) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+        import {
+            getDatabase,
+            ref,
+            onValue,
+            set,
+            push,
+            remove,
+            query,
+            limitToLast
+        } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js";
+
+        // Firebase Configuration ตามที่กำหนด
+        const firebaseConfig = {
+            apiKey: "AIzaSyA-Huh5n3UA8qJ4eIkwqChZR3M5AD-KZns",
+            authDomain: "flow-water-e99aa.firebaseapp.com",
+            databaseURL: "https://flow-water-e99aa-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "flow-water-e99aa",
+            storageBucket: "flow-water-e99aa.firebasestorage.app",
+            messagingSenderId: "868601362748",
+            appId: "1:868601362748:web:9947029d85e0748287c639"
+        };
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        // Database References
+        const currentRef = ref(db, 'water_monitor/current');
+        const settingsRef = ref(db, 'water_monitor/settings');
+        const logsRef = ref(db, 'water_monitor/logs');
+        const connectedRef = ref(db, '.info/connected');
+
+        // Application State
+        let state = {
+            current: { flowRate: 0, totalLiters: 0, timestamp: Date.now() },
+            settings: { flowThreshold: 20, dailyBudgetLiters: 500, waterRatePerUnit: 15 },
+            logs: [],
+            flowUnit: 'lpm',     // lpm | lph | m3h
+            volUnit: 'L',        // L | m3 | gal
+            chartMode: 'flow',   // flow | vol
+            chartHistory: [],    // [{ timeLabel, flowLpm, totalL }]
+            simInterval: null,
+            lastAlertTime: 0
+        };
+
+        // DOM Elements
+        const elConnDot = document.getElementById('conn-dot');
+        const elConnPing = document.getElementById('conn-ping');
+        const elConnText = document.getElementById('conn-text');
+        const elFlowRate = document.getElementById('val-flow-rate');
+        const elFlowUnitLabel = document.getElementById('unit-flow-label');
+        const elTotalVol = document.getElementById('val-total-vol');
+        const elVolUnitLabel = document.getElementById('unit-vol-label');
+        const elLastUpdated = document.getElementById('val-last-updated');
+        const elEstCost = document.getElementById('val-est-cost');
+        const elBudgetPercentBadge = document.getElementById('budget-percent-badge');
+        const elBudgetUsedText = document.getElementById('budget-used-text');
+        const elBudgetLimitText = document.getElementById('budget-limit-text');
+        const elBudgetProgressBar = document.getElementById('budget-progress-bar');
+        const elDisplayFlowThreshold = document.getElementById('display-flow-threshold');
+        const elFlowStatusBadge = document.getElementById('flow-status-badge');
+        const elAlertBanner = document.getElementById('alert-banner');
+        const elAlertBannerTitle = document.getElementById('alert-banner-title');
+        const elAlertBannerMsg = document.getElementById('alert-banner-msg');
+
+        const elFlowUnitSelect = document.getElementById('flow-unit-select');
+        const elVolUnitSelect = document.getElementById('vol-unit-select');
+        const elChartModeFlow = document.getElementById('chart-mode-flow');
+        const elChartModeVol = document.getElementById('chart-mode-vol');
+        const elSettingsForm = document.getElementById('settings-form');
+        const elInputFlowThreshold = document.getElementById('input-flow-threshold');
+        const elInputDailyBudget = document.getElementById('input-daily-budget');
+        const elInputWaterRate = document.getElementById('input-water-rate');
+        const elLogsTableBody = document.getElementById('logs-table-body');
+        const elLogsCountText = document.getElementById('logs-count-text');
+        const elLogSearchInput = document.getElementById('log-search-input');
+
+        // Helper: แปลงหน่วยอัตราการไหล
+        function convertFlow(lpm, unit) {
+            if (unit === 'lph') return { val: lpm * 60, label: 'L/hr' };
+            if (unit === 'm3h') return { val: (lpm * 60) / 1000, label: 'm³/hr' };
+            return { val: lpm, label: 'L/min' };
+        }
+
+        // Helper: แปลงหน่วยปริมาณน้ำ
+        function convertVol(liters, unit) {
+            if (unit === 'm3') return { val: liters / 1000, label: 'm³', decimals: 3 };
+            if (unit === 'gal') return { val: liters * 0.264172, label: 'gal', decimals: 2 };
+            return { val: liters, label: 'L', decimals: 2 };
+        }
+
+        // Helper: Format Timestamp เป็นภาษาไทย
+        function formatTimeTH(ts) {
+            if (!ts) return '-';
+            const d = new Date(ts);
+            return d.toLocaleString('th-TH', {
+                day: '2-digit', month: '2-digit', year: 'numeric',
+                hour: '2-digit', minute: '2-digit', second: '2-digit'
+            });
+        }
+
+        function formatShortTime(ts) {
+            const d = new Date(ts || Date.now());
+            return d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        }
+
+        // Helper: Toast Notification
+        function showToast(title, message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                warning: 'bg-amber-500 text-white',
+                info: 'bg-sky-600 text-white'
+            };
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto rounded-xl shadow-lg p-3.5 flex items-start gap-3 transition-all duration-300 transform translate-x-full ${colors[type] || colors.info}`;
+            toast.innerHTML = `
+                <div class="flex-1">
+                    <p class="text-xs font-semibold">${title}</p>
+                    <p class="text-[11px] opacity-90 mt-0.5">${message}</p>
+                </div>
+                <button class="text-white/80 hover:text-white text-sm leading-none" onclick="this.parentElement.remove()">&times;</button>
+            `;
+            container.appendChild(toast);
+            requestAnimationFrame(() => toast.classList.remove('translate-x-full'));
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-x-full');
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
+        // Helper: Custom Confirm Modal
+        function showConfirm(title, message) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('confirm-modal');
+                document.getElementById('confirm-title').textContent = title;
+                document.getElementById('confirm-message').textContent = message;
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+
+                const btnOk = document.getElementById('confirm-ok-btn');
+                const btnCancel = document.getElementById('confirm-cancel-btn');
+
+                const cleanup = (result) => {
+                    modal.classList.add('hidden');
+                    modal.classList.remove('flex');
+                    btnOk.removeEventListener('click', onOk);
+                    btnCancel.removeEventListener('click', onCancel);
+                    resolve(result);
+                };
+                const onOk = () => cleanup(true);
+                const onCancel = () => cleanup(false);
+
+                btnOk.addEventListener('click', onOk);
+                btnCancel.addEventListener('click', onCancel);
+            });
+        }
+
+        // Initialize Chart.js
+        const ctx = document.getElementById('waterChart').getContext('2d');
+        const gradient = ctx.createLinearGradient(0, 0, 0, 300);
+        gradient.addColorStop(0, 'rgba(14, 165, 233, 0.3)');
+        gradient.addColorStop(1, 'rgba(14, 165, 233, 0.0)');
+
+        const waterChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'อัตราการไหล (L/min)',
+                    data: [],
+                    borderColor: '#0ea5e9',
+                    backgroundColor: gradient,
+                    borderWidth: 2.5,
+                    pointBackgroundColor: '#ffffff',
+                    pointBorderColor: '#0ea5e9',
+                    pointBorderWidth: 2,
+                    pointRadius: 3.5,
+                    pointHoverRadius: 5,
+                    fill: true,
+                    tension: 0.35
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: { duration: 300 },
+                plugins: {
+                    legend: { display: true, labels: { font: { family: 'Prompt' } } },
+                    tooltip: {
+                        backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                        titleFont: { family: 'Prompt' },
+                        bodyFont: { family: 'Prompt' },
+                        padding: 10,
+                        cornerRadius: 8
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: { font: { family: 'Prompt', size: 11 }, color: '#64748b' }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        grid: { color: '#f1f5f9' },
+                        ticks: { font: { family: 'Prompt', size: 11 }, color: '#64748b' },
+                        title: { display: true, text: 'L/min', font: { family: 'Prompt', size: 11 }, color: '#475569' }
+                    }
+                }
+            }
+        });
+
+        function updateChartUI() {
+            const isFlow = state.chartMode === 'flow';
+            const labels = state.chartHistory.map(p => p.timeLabel);
+            let data = [];
+            let unitLabel = '';
+            let datasetLabel = '';
+            let color = isFlow ? '#0ea5e9' : '#14b8a6';
+
+            if (isFlow) {
+                const sample = convertFlow(1, state.flowUnit);
+                unitLabel = sample.label;
+                datasetLabel = `อัตราการไหล (${unitLabel})`;
+                data = state.chartHistory.map(p => Number(convertFlow(p.flowLpm, state.flowUnit).val.toFixed(3)));
+            } else {
+                const sample = convertVol(1, state.volUnit);
+                unitLabel = sample.label;
+                datasetLabel = `ปริมาณน้ำสะสม (${unitLabel})`;
+                data = state.chartHistory.map(p => Number(convertVol(p.totalL, state.volUnit).val.toFixed(sample.decimals)));
+            }
+
+            waterChart.data.labels = labels;
+            waterChart.data.datasets[0].label = datasetLabel;
+            waterChart.data.datasets[0].data = data;
+            waterChart.data.datasets[0].borderColor = color;
+            waterChart.data.datasets[0].pointBorderColor = color;
+            waterChart.options.scales.y.title.text = unitLabel;
+            waterChart.update();
+        }
+
+        // Update Summary Cards & Alerts
+        function updateCardsUI() {
+            const { flowRate, totalLiters, timestamp } = state.current;
+            const { flowThreshold, dailyBudgetLiters, waterRatePerUnit } = state.settings;
+
+            // Flow Rate Card
+            const flowConv = convertFlow(flowRate, state.flowUnit);
+            elFlowRate.textContent = flowConv.val.toFixed(state.flowUnit === 'm3h' ? 3 : 2);
+            elFlowUnitLabel.textContent = flowConv.label;
+            const threshConv = convertFlow(flowThreshold, state.flowUnit);
+            elDisplayFlowThreshold.textContent = `${threshConv.val.toFixed(state.flowUnit === 'm3h' ? 3 : 1)} ${threshConv.label}`;
+
+            // Total Volume Card
+            const volConv = convertVol(totalLiters, state.volUnit);
+            elTotalVol.textContent = volConv.val.toFixed(volConv.decimals);
+            elVolUnitLabel.textContent = volConv.label;
+            elLastUpdated.textContent = formatShortTime(timestamp);
+
+            // Cost & Budget Card
+            const m3Used = totalLiters / 1000;
+            const estCost = m3Used * waterRatePerUnit;
+            elEstCost.textContent = estCost.toFixed(2);
+
+            const percent = dailyBudgetLiters > 0 ? Math.min(999, (totalLiters / dailyBudgetLiters) * 100) : 0;
+            elBudgetUsedText.textContent = `${totalLiters.toFixed(1)} L`;
+            elBudgetLimitText.textContent = `${dailyBudgetLiters.toLocaleString()} L`;
+            elBudgetPercentBadge.textContent = `${percent.toFixed(0)}% ของงบ`;
+            elBudgetProgressBar.style.width = `${Math.min(100, percent)}%`;
+
+            // Color status for Budget
+            elBudgetProgressBar.className = 'h-full rounded-full transition-all duration-500 ';
+            elBudgetPercentBadge.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full ';
+            if (percent >= 100) {
+                elBudgetProgressBar.className += 'bg-rose-500';
+                elBudgetPercentBadge.className += 'bg-rose-50 text-rose-700';
+            } else if (percent >= 80) {
+                elBudgetProgressBar.className += 'bg-amber-500';
+                elBudgetPercentBadge.className += 'bg-amber-50 text-amber-700';
+            } else {
+                elBudgetProgressBar.className += 'bg-emerald-500';
+                elBudgetPercentBadge.className += 'bg-emerald-50 text-emerald-700';
+            }
+
+            // Threshold Alerts
+            const isFlowOver = flowRate > flowThreshold;
+            const isBudgetOver = totalLiters > dailyBudgetLiters;
+
+            if (isFlowOver) {
+                elFlowStatusBadge.textContent = 'เกินเกณฑ์!';
+                elFlowStatusBadge.className = 'px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-medium animate-pulse';
+            } else {
+                elFlowStatusBadge.textContent = 'ปกติ';
+                elFlowStatusBadge.className = 'px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium';
+            }
+
+            if (isFlowOver || isBudgetOver) {
+                elAlertBanner.classList.remove('hidden');
+                if (isFlowOver && isBudgetOver) {
+                    elAlertBannerTitle.textContent = 'แจ้งเตือนด่วน: อัตราการไหลและปริมาณน้ำเกินเกณฑ์!';
+                    elAlertBannerMsg.textContent = `อัตราการไหลปัจจุบัน ${flowRate.toFixed(2)} L/min (เกิน ${flowThreshold}) และใช้น้ำสะสม ${totalLiters.toFixed(1)} L (เกินงบ ${dailyBudgetLiters} L)`;
+                } else if (isFlowOver) {
+                    elAlertBannerTitle.textContent = 'แจ้งเตือนอัตราการไหลสูงผิดปกติ!';
+                    elAlertBannerMsg.textContent = `อัตราการไหลปัจจุบัน ${flowRate.toFixed(2)} L/min เกินเกณฑ์ที่ตั้งไว้ (${flowThreshold} L/min) โปรดตรวจสอบท่อน้ำหรือวาล์ว`;
+                } else {
+                    elAlertBannerTitle.textContent = 'แจ้งเตือนการใช้น้ำเกินงบประมาณรายวัน!';
+                    elAlertBannerMsg.textContent = `ปริมาณน้ำสะสม ${totalLiters.toFixed(1)} L เกินงบประมาณที่ตั้งไว้ (${dailyBudgetLiters} L)`;
+                }
+
+                // แสดง Toast แจ้งเตือนไม่ถี่เกินไป (ทุก 10 วินาที)
+                if (Date.now() - state.lastAlertTime > 10000) {
+                    showToast(elAlertBannerTitle.textContent, elAlertBannerMsg.textContent, 'error');
+                    state.lastAlertTime = Date.now();
+                }
+            } else {
+                elAlertBanner.classList.add('hidden');
+            }
+        }
+
+        // Render Logs Table
+        function renderLogsTable() {
+            const keyword = elLogSearchInput.value.trim().toLowerCase();
+            const filtered = state.logs.filter(item => {
+                if (!keyword) return true;
+                const timeStr = formatTimeTH(item.timestamp).toLowerCase();
+                const noteStr = (item.note || '').toLowerCase();
+                return timeStr.includes(keyword) || noteStr.includes(keyword);
+            });
+
+            elLogsCountText.textContent = `แสดง ${filtered.length} จากทั้งหมด ${state.logs.length} รายการ`;
+
+            if (filtered.length === 0) {
+                elLogsTableBody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-400 text-xs">ไม่พบข้อมูลประวัติการใช้น้ำ</td></tr>`;
+                return;
+            }
+
+            elLogsTableBody.innerHTML = filtered.map(item => `
+                <tr class="hover:bg-sky-50/40 transition">
+                    <td class="py-3 px-4 text-xs text-slate-600 whitespace-nowrap">${formatTimeTH(item.timestamp)}</td>
+                    <td class="py-3 px-4 font-medium text-sky-700">${Number(item.flowRate || 0).toFixed(2)}</td>
+                    <td class="py-3 px-4 font-medium text-teal-700">${Number(item.totalLiters || 0).toFixed(2)}</td>
+                    <td class="py-3 px-4 text-xs text-slate-500">${item.note || '-'}</td>
+                </tr>
+            `).join('');
+        }
+
+        // --- Firebase Realtime Listeners ---
+
+        // 1. สถานะการเชื่อมต่อ
+        onValue(connectedRef, (snap) => {
+            if (snap.val() === true) {
+                elConnDot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500';
+                elConnPing.classList.remove('hidden');
+                elConnText.textContent = 'เชื่อมต่อแล้ว';
+                elConnText.className = 'text-emerald-700 font-medium';
+            } else {
+                elConnDot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500';
+                elConnPing.classList.add('hidden');
+                elConnText.textContent = 'ขาดการเชื่อมต่อ';
+                elConnText.className = 'text-rose-600 font-medium';
+            }
+        });
+
+        // 2. ข้อมูลปัจจุบัน (Current)
+        onValue(currentRef, (snap) => {
+            const val = snap.val();
+            if (val) {
+                state.current = {
+                    flowRate: Number(val.flowRate) || 0,
+                    totalLiters: Number(val.totalLiters) || 0,
+                    timestamp: val.timestamp || Date.now()
+                };
+                state.chartHistory.push({
+                    timeLabel: formatShortTime(state.current.timestamp),
+                    flowLpm: state.current.flowRate,
+                    totalL: state.current.totalLiters
+                });
+                if (state.chartHistory.length > 30) state.chartHistory.shift();
+                updateCardsUI();
+                updateChartUI();
+            }
+        });
+
+        // 3. การตั้งค่า (Settings)
+        onValue(settingsRef, (snap) => {
+            const val = snap.val();
+            if (val) {
+                state.settings = {
+                    flowThreshold: Number(val.flowThreshold) || 20,
+                    dailyBudgetLiters: Number(val.dailyBudgetLiters) || 500,
+                    waterRatePerUnit: Number(val.waterRatePerUnit) || 15
+                };
+                elInputFlowThreshold.value = state.settings.flowThreshold;
+                elInputDailyBudget.value = state.settings.dailyBudgetLiters;
+                elInputWaterRate.value = state.settings.waterRatePerUnit;
+                updateCardsUI();
+            } else {
+                // ค่าเริ่มต้นถ้ายังไม่มีใน DB
+                elInputFlowThreshold.value = state.settings.flowThreshold;
+                elInputDailyBudget.value = state.settings.dailyBudgetLiters;
+                elInputWaterRate.value = state.settings.waterRatePerUnit;
+            }
+        });
+
+        // 4. ประวัติย้อนหลัง (Logs)
+        onValue(query(logsRef, limitToLast(100)), (snap) => {
+            const arr = [];
+            snap.forEach((child) => {
+                arr.push({ id: child.key, ...child.val() });
+            });
+            // เรียงลำดับจากใหม่ไปเก่า
+            state.logs = arr.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+            renderLogsTable();
+        });
+
+        // --- Event Listeners ---
+
+        // สลับหน่วย Flow & Volume
+        elFlowUnitSelect.addEventListener('change', (e) => {
+            state.flowUnit = e.target.value;
+            updateCardsUI();
+            updateChartUI();
+        });
+
+        elVolUnitSelect.addEventListener('change', (e) => {
+            state.volUnit = e.target.value;
+            updateCardsUI();
+            updateChartUI();
+        });
+
+        // สลับโหมดกราฟ
+        elChartModeFlow.addEventListener('click', () => {
+            state.chartMode = 'flow';
+            elChartModeFlow.className = 'px-3 py-1.5 rounded-lg text-xs font-medium bg-white text-sky-700 shadow-sm transition cursor-pointer';
+            elChartModeVol.className = 'px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-800 transition cursor-pointer';
+            updateChartUI();
+        });
+
+        elChartModeVol.addEventListener('click', () => {
+            state.chartMode = 'vol';
+            elChartModeVol.className = 'px-3 py-1.5 rounded-lg text-xs font-medium bg-white text-teal-700 shadow-sm transition cursor-pointer';
+            elChartModeFlow.className = 'px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-800 transition cursor-pointer';
+            updateChartUI();
+        });
+
+        // บันทึกการตั้งค่าลง Firebase
+        elSettingsForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const newSettings = {
+                flowThreshold: parseFloat(elInputFlowThreshold.value) || 20,
+                dailyBudgetLiters: parseFloat(elInputDailyBudget.value) || 500,
+                waterRatePerUnit: parseFloat(elInputWaterRate.value) || 15
+            };
+            try {
+                await set(settingsRef, newSettings);
+                showToast('บันทึกสำเร็จ', 'อัปเดตเกณฑ์แจ้งเตือนและงบประมาณไปยัง Firebase เรียบร้อย', 'success');
+            } catch (err) {
+                showToast('เกิดข้อผิดพลาด', err.message, 'error');
+            }
+        });
+
+        // ค้นหา Log
+        elLogSearchInput.addEventListener('input', renderLogsTable);
+
+        // บันทึกค่าปัจจุบันลง Log
+        document.getElementById('save-log-btn').addEventListener('click', async () => {
+            try {
+                await push(logsRef, {
+                    timestamp: Date.now(),
+                    flowRate: Number(state.current.flowRate.toFixed(2)),
+                    totalLiters: Number(state.current.totalLiters.toFixed(2)),
+                    note: 'บันทึกด้วยตนเอง'
+                });
+                showToast('บันทึกประวัติสำเร็จ', 'เพิ่มข้อมูลลงใน water_monitor/logs แล้ว', 'success');
+            } catch (err) {
+                showToast('ไม่สามารถบันทึกได้', err.message, 'error');
+            }
+        });
+
+        // ล้างประวัติ (พร้อม Confirm Modal)
+        document.getElementById('clear-logs-btn').addEventListener('click', async () => {
+            if (state.logs.length === 0) {
+                showToast('ไม่มีข้อมูล', 'ไม่มีประวัติให้ลบในขณะนี้', 'info');
+                return;
+            }
+            const ok = await showConfirm('ยืนยันการล้างประวัติ', 'คุณต้องการลบประวัติการใช้น้ำทั้งหมดใน Firebase ใช่หรือไม่? การกระทำนี้ไม่สามารถย้อนกลับได้');
+            if (!ok) return;
+            try {
+                await remove(logsRef);
+                showToast('ล้างประวัติเรียบร้อย', 'ลบข้อมูลทั้งหมดออกจากฐานข้อมูลแล้ว', 'success');
+            } catch (err) {
+                showToast('เกิดข้อผิดพลาด', err.message, 'error');
+            }
+        });
+
+        // Export CSV
+        document.getElementById('export-csv-btn').addEventListener('click', () => {
+            if (state.logs.length === 0) {
+                showToast('ไม่มีข้อมูล', 'ไม่มีข้อมูลสำหรับส่งออกไฟล์ CSV', 'warning');
+                return;
+            }
+            const headers = ['Timestamp', 'DateTime_TH', 'FlowRate_LPM', 'TotalLiters_L', 'Note'];
+            const rows = state.logs.map(l => [
+                l.timestamp,
+                `"${formatTimeTH(l.timestamp)}"`,
+                l.flowRate,
+                l.totalLiters,
+                `"${(l.note || '').replace(/"/g, '""')}"`
+            ]);
+            const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `water_logs_${new Date().toISOString().slice(0,10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('ส่งออกสำเร็จ', 'ดาวน์โหลดไฟล์ CSV เรียบร้อยแล้ว', 'success');
+        });
+
+        // Export JSON
+        document.getElementById('export-json-btn').addEventListener('click', () => {
+            if (state.logs.length === 0) {
+                showToast('ไม่มีข้อมูล', 'ไม่มีข้อมูลสำหรับส่งออกไฟล์ JSON', 'warning');
+                return;
+            }
+            const jsonContent = JSON.stringify(state.logs, null, 2);
+            const blob = new Blob([jsonContent], { type: 'application/json;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `water_logs_${new Date().toISOString().slice(0,10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('ส่งออกสำเร็จ', 'ดาวน์โหลดไฟล์ JSON เรียบร้อยแล้ว', 'success');
+        });
+
+        // ส่งค่าทดสอบ 1 ครั้ง
+        async function pushSimulatedReading() {
+            // สุ่มอัตราการไหล 2 - 24 L/min (มีโอกาสเกิน 20 เพื่อทดสอบแจ้งเตือน)
+            const randomFlow = Number((Math.random() * 22 + 2).toFixed(2));
+            // เพิ่มปริมาณน้ำสะสมตามอัตราการไหลในรอบ ~3 วินาที
+            const newTotal = Number((state.current.totalLiters + (randomFlow / 20)).toFixed(2));
+            await set(currentRef, {
+                flowRate: randomFlow,
+                totalLiters: newTotal,
+                timestamp: Date.now()
+            });
+        }
+
+        document.getElementById('send-test-once-btn').addEventListener('click', async () => {
+            try {
+                await pushSimulatedReading();
+                showToast('ส่งค่าทดสอบสำเร็จ', 'อัปเดตข้อมูลล่าสุดไปยัง Firebase แล้ว', 'info');
+            } catch (err) {
+                showToast('ส่งข้อมูลไม่สำเร็จ', err.message, 'error');
+            }
+        });
+
+        // โหมดจำลองข้อมูลอัตโนมัติ
+        const btnToggleSim = document.getElementById('toggle-sim-btn');
+        const elSimDot = document.getElementById('sim-dot');
+        const elSimText = document.getElementById('sim-text');
+
+        btnToggleSim.addEventListener('click', () => {
+            if (state.simInterval) {
+                clearInterval(state.simInterval);
+                state.simInterval = null;
+                elSimText.textContent = 'จำลองข้อมูล: ปิด';
+                elSimDot.className = 'w-2 h-2 rounded-full bg-sky-500';
+                btnToggleSim.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 transition cursor-pointer';
+                showToast('ปิดโหมดจำลอง', 'หยุดส่งข้อมูลทดสอบอัตโนมัติแล้ว', 'info');
+            } else {
+                pushSimulatedReading().catch(() => {});
+                state.simInterval = setInterval(() => {
+                    pushSimulatedReading().catch(console.error);
+                }, 3000);
+                elSimText.textContent = 'จำลองข้อมูล: เปิด';
+                elSimDot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-ping';
+                btnToggleSim.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer';
+                showToast('เปิดโหมดจำลอง', 'กำลังส่งข้อมูลทดสอบขึ้น Firebase ทุกๆ 3 วินาที', 'success');
+            }
+        });
+
+        // Initial render
+        updateCardsUI();
+        updateChartUI();
+    </script>
+</body>
+</html>
